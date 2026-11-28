@@ -546,6 +546,14 @@ except requests.RequestException:
                "Could not connect to Kobo. Check the internet connection or server and press “Refresh now”."))
     st.stop()
 
+if df.empty:
+    st.success(L("✅ La conexión con Kobo funciona.", "✅ The connection to Kobo works."))
+    st.info(L("El formulario todavía no tiene envíos. Apenas lleguen los primeros registros aparecerán aquí "
+              "(pulsa «🔄 Actualizar ahora» en la barra izquierda).",
+              "The form has no submissions yet. The first records will appear here as soon as they arrive "
+              "(press “🔄 Refresh now” in the left sidebar)."))
+    st.stop()
+
 COLS = ["fecha_actividad", "municipio", "sede", "tipo_registro", "clave_paciente", "sexo", "edad", "grupo", "pcd",
         "poblacion", "poblacion_principal", "etnia", "pais_origen", "afiliacion", "gestante", "lactante",
         "prioridad_atencion", "tipo_documento", "estaciones", "especialidad", "motivo_consulta", "diagnostico",
@@ -614,7 +622,8 @@ with st.sidebar:
     dias = sorted(df["fecha_actividad"].dropna().dt.date.unique())
     sel_dias = st.multiselect(L("Día de la brigada", "Brigade day"), dias, default=dias, format_func=lambda d: f"{d:%d/%m/%Y}")
 
-f = df[df["municipio"].isin(sel_mun) & df["sede"].isin(sel_sede) & df["fecha_actividad"].dt.date.isin(sel_dias)].copy()
+f = df[(df["municipio"].isin(sel_mun) | df["municipio"].isna()) & (df["sede"].isin(sel_sede) | df["sede"].isna())
+       & (df["fecha_actividad"].dt.date.isin(sel_dias) | df["fecha_actividad"].isna())].copy()
 
 # --- Pacientes (registro básico) y atenciones (registros clínicos), unidos por la clave del paciente
 P = f[f["tipo_registro"] == "basico"].sort_values("fecha_actividad").drop_duplicates("clave_paciente")
@@ -691,7 +700,15 @@ if MODO_DEMO:
     st.warning(L("**Modo demo:** datos inventados. Conecta Kobo para ver datos reales.",
                  "**Demo mode:** simulated data. Connect Kobo to see real data."))
 if N == 0:
-    st.warning(L("No hay pacientes registrados para los filtros seleccionados.", "No patients registered for the selected filters."))
+    if f.empty:
+        st.warning(L(f"Kobo tiene {len(df)} envío(s), pero ninguno coincide con los filtros seleccionados (municipio, sede, día). "
+                     "Revisa los filtros de la barra izquierda.",
+                     f"Kobo has {len(df)} submission(s), but none match the selected filters (municipality, site, day)."))
+    else:
+        st.warning(L(f"Hay {len(f)} registro(s) de atención, pero ningún **registro básico** del paciente. El tablero cuenta pacientes "
+                     "a partir del registro básico: haz primero el registro básico y luego la atención con el mismo documento o ficha.",
+                     f"There are {len(f)} clinical record(s) but no **basic registration**. Patients are counted from the basic "
+                     "registration: complete it first, then the clinical record with the same ID or ticket."))
     st.stop()
 
 primer_dia = f.groupby("sede")["fecha_actividad"].min()
