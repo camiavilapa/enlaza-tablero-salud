@@ -546,14 +546,6 @@ except requests.RequestException:
                "Could not connect to Kobo. Check the internet connection or server and press “Refresh now”."))
     st.stop()
 
-if df.empty:
-    st.success(L("✅ La conexión con Kobo funciona.", "✅ The connection to Kobo works."))
-    st.info(L("El formulario todavía no tiene envíos. Apenas lleguen los primeros registros aparecerán aquí "
-              "(pulsa «🔄 Actualizar ahora» en la barra izquierda).",
-              "The form has no submissions yet. The first records will appear here as soon as they arrive "
-              "(press “🔄 Refresh now” in the left sidebar)."))
-    st.stop()
-
 COLS = ["fecha_actividad", "municipio", "sede", "tipo_registro", "clave_paciente", "sexo", "edad", "grupo", "pcd",
         "poblacion", "poblacion_principal", "etnia", "pais_origen", "afiliacion", "gestante", "lactante",
         "prioridad_atencion", "tipo_documento", "estaciones", "especialidad", "motivo_consulta", "diagnostico",
@@ -565,6 +557,7 @@ COLS = ["fecha_actividad", "municipio", "sede", "tipo_registro", "clave_paciente
 for c in COLS:
     if c not in df:
         df[c] = np.nan
+SIN_ENVIOS = df.empty
 df["fecha_actividad"] = pd.to_datetime(df["fecha_actividad"], errors="coerce")
 for c in ("edad", "edad_gestacional", "ind_atenciones", "vac_n"):
     df[c] = pd.to_numeric(df[c], errors="coerce")
@@ -688,7 +681,7 @@ st.markdown(f"""
     <div class='k'>{L('Proyecto ENLAZA · Componente de Salud', 'ENLAZA Project · Health Component')}</div>
     <h1>{L('Brigadas Integrales de Salud', 'Integrated Health Brigades')}</h1>
     <p>{L('Modelo de Respuesta Humanitaria Participativa e Inclusiva', 'Participatory and Inclusive Humanitarian Response Model')}
-       · {esc(lugares)} · {esc(rango)}</p>
+       {("· " + esc(lugares) + " · " + esc(rango)) if rango else ""}</p>
   </div>
   <div class='mg-badges'>
     <span class='mg-badge'>{L('Datos en vivo · Kobo', 'Live data · Kobo')}</span>
@@ -699,6 +692,13 @@ st.markdown(f"""
 if MODO_DEMO:
     st.warning(L("**Modo demo:** datos inventados. Conecta Kobo para ver datos reales.",
                  "**Demo mode:** simulated data. Connect Kobo to see real data."))
+if SIN_ENVIOS:
+    st.success(L("✅ La conexión con Kobo funciona.", "✅ The connection to Kobo works."))
+    st.info(L("El formulario todavía no tiene envíos. Apenas lleguen los primeros registros aparecerán aquí "
+              "(pulsa «🔄 Actualizar ahora» en la barra izquierda).",
+              "The form has no submissions yet. The first records will appear here as soon as they arrive "
+              "(press “🔄 Refresh now” in the left sidebar)."))
+    st.stop()
 if N == 0:
     if f.empty:
         st.warning(L(f"Kobo tiene {len(df)} envío(s), pero ninguno coincide con los filtros seleccionados (municipio, sede, día). "
