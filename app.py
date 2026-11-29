@@ -244,8 +244,7 @@ def datos_demo(n=540, semilla=7):
                       "lab_pruebas": lab, "lab_alterado": np.nan if pd.isna(lab) else ("si" if rng.random() < 0.12 else "no"),
                       "ekg_resultado": ekg, "rad_tipo": rad,
                       "rad_resultado": rng.choice(["normal", "anormal"], p=[0.8, 0.2]) if pd.notna(rad) else np.nan,
-                      "pocus_tipo": pocus_c,
-                      "pocus_resultado": rng.choice(["normal", "anormal"], p=[0.8, 0.2]) if pd.notna(pocus_c) else np.nan, "diagnostico": " ".join(dict.fromkeys(dxs)),
+ "diagnostico": " ".join(dict.fromkeys(dxs)),
                       "edad_gestacional": int(rng.integers(5, 39)) if gest == "si" else np.nan,
                       "signos_alarma": alarma, "orientacion_materna": ("si" if rng.random() < 0.9 else "no") if gest == "si" else np.nan,
                       "med_tipo": med, "ssr_serv": ssr,
@@ -255,12 +254,12 @@ def datos_demo(n=540, semilla=7):
                                                   "laboratorio", "urgencias"]) if remit == "si" else np.nan,
                       "ref_prioridad": rng.choice(["urgente", "prioritaria", "ordinaria"], p=[0.1, 0.4, 0.5]) if remit == "si" else np.nan,
                       "ref_proteccion": ("si" if rng.random() < 0.15 else "no") if remit == "si" else np.nan,
-                      "n_atenciones": n_esp + n_lab + pd.notna(ekg) + pd.notna(rad) + pd.notna(pocus_c) + (med != "no_entrego") + n_ssr})
+                      "n_atenciones": n_esp + n_lab + pd.notna(ekg) + pd.notna(rad) + (med != "no_entrego") + n_ssr})
         if filas[-1]["pqr"] == "si":
             filas[-1]["pqr_tipo"] = rng.choice(["felicitacion", "sugerencia", "queja", "peticion"], p=[0.5, 0.3, 0.15, 0.05])
         filas[-1]["ind_atenciones"] = filas[-1]["n_atenciones"]
         # --- POCUS
-        if gest == "si" or rng.random() < 0.06:
+        if gest == "si" or pd.notna(pocus_c) or rng.random() < 0.03:
             tipo = "obst_confirmacion" if gest == "si" and rng.random() < 0.6 else (
                 "obst_control" if gest == "si" else rng.choice(["abdominal", "pelvico", "renal", "tejidos"]))
             filas.append({**base, "tipo_registro": "atencion", "cargo": "medico", "estaciones": "pocus", "pocus_tipo": tipo,
