@@ -264,7 +264,7 @@ def datos_demo(n=540, semilla=7):
             tipo = "obst_confirmacion" if gest == "si" and rng.random() < 0.6 else (
                 "obst_control" if gest == "si" else rng.choice(["abdominal", "pelvico", "renal", "tejidos"]))
             filas.append({**base, "tipo_registro": "atencion", "cargo": "medico", "estaciones": "pocus", "pocus_tipo": tipo,
-                          "profesional": ecografista, "interprete": "sin_interprete",
+                          "profesional": ecografista,
                           "pocus_embarazo": "si" if tipo == "obst_confirmacion" else np.nan,
                           "pocus_resultado": rng.choice(["normal", "anormal", "no_concluyente"], p=[0.8, 0.15, 0.05]),
                           "remitido": "no", "n_atenciones": 1, "ind_atenciones": 1})
@@ -275,7 +275,7 @@ def datos_demo(n=540, semilla=7):
             essr = "no_aplica" if not mef or rng.random() < 0.5 else rng.choice(["pf_metodo", "condones", "asesoria_its"])
             n_e = len(proc.split()) + (0 if essr == "no_aplica" else 1)
             filas.append({**base, "tipo_registro": "atencion", "cargo": "enfermero", "estaciones": "enfermeria",
-                          "profesional": "otro_profesional", "interprete": "sin_interprete",
+                          "profesional": "otro_profesional",
                           "enf_proc": proc, "enf_ssr": essr, "remitido": "no", "n_atenciones": n_e, "ind_atenciones": n_e})
         # --- Eventos de notificación obligatoria
         mapa = {"vih": "vih", "sifilis": "sifilis", "hepatitis_b": "hepb", "dengue": "dengue", "malaria": "malaria"}
@@ -1192,7 +1192,7 @@ pac_prof = Ap.groupby("profesional")["clave_paciente"].nunique().sum()
 kpis([(n_prof, L("Profesionales que atendieron", "Providers who saw patients")),
       (f"{pac_prof / dias_prof:.0f}" if dias_prof else "—", L("Pacientes por profesional al día", "Patients per provider per day")),
       (con_int["interprete"].nunique(), L("Intérpretes", "Interpreters")),
-      (pct(len(con_int), len(Ai)), L("Atenciones con intérprete", "Services with interpreter"))], primero=1)
+      (pct(len(con_int), len(Ai)), L("Consultas médicas con intérprete", "Medical consultations with interpreter"))], primero=1)
 nota(L("Promedios del equipo, sin identificar a ninguna persona. El detalle por profesional e intérprete es de control "
        "interno y se consulta en la base de Kobo.",
        "Team averages, without identifying anyone. Detail by provider and interpreter is for internal control and is "
