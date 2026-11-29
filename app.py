@@ -63,7 +63,7 @@ ROJO = "#D9534F"
 VERDE = "#3FA06B"
 
 # Datos personales que NUNCA se muestran (se eliminan apenas se cargan los datos)
-COLUMNAS_SENSIBLES = ["nombre_completo", "numero_documento", "numero_documento_conf", "numero_e", "numero_e_conf",
+COLUMNAS_SENSIBLES = ["registrador_otro", "profesional_otro", "interprete_otro", "nombre_completo", "numero_documento", "numero_documento_conf", "numero_e", "numero_e_conf",
                       "ficha", "ficha_e", "telefono", "fecha_nac", "uic", "obs_clinicas", "pqr_texto",
                       "motivo_otro", "diagnostico_otro", "med_otro", "lab_otra", "ssr_otra", "enf_otro",
                       "pocus_hallazgo", "ekg_hallazgo", "pais_otro", "residencia_otro", "cargo_otro",
@@ -170,6 +170,10 @@ def datos_demo(n=540, semilla=7):
             "malaria"]
     p_lab = np.array([6, 3, 3, 2, 2, 2, 2, 1.2, 1.5, 1.5]); p_lab /= p_lab.sum()
     meds = cods("med_tipo", ("otro", "no_entrego"))
+    # códigos ficticios del equipo (el tablero nunca muestra nombres)
+    por_esp = {e: f"prof_{i}" for i, e in enumerate(["med_emergencia", "med_familiar", "med_interna", "infectologia",
+                                                       "dermatologia", "pediatria", "ginecologia"])}
+    ecografista, interpretes, registro = "prof_eco", ["int_1", "int_2", "int_3", "int_4"], "reg_1"
     filas = []
     for i in range(n):
         dia = rng.choice(dias, p=[0.37, 0.36, 0.27])
@@ -193,7 +197,7 @@ def datos_demo(n=540, semilla=7):
         pcd = "si" if rng.random() < (0.12 if edad >= 60 else 0.04) else "no"
         base = dict(fecha_actividad=dia, departamento="antioquia", municipio="remedios", sede="cs_la_cruzada",
                     clave_paciente=clave, divipola="05604")
-        filas.append({**base, "tipo_registro": "basico", "cargo": "aux_datos", "consentimiento": consent,
+        filas.append({**base, "tipo_registro": "basico", "cargo": "aux_datos", "registrador": registro, "consentimiento": consent,
                       "tipo_documento": doc, "sexo": sexo, "edad": edad, "grupo": grupo,
                       "pais_origen": "venezuela" if doc in ("ppt", "doc_ven") else "colombia",
                       "residencia": "remedios" if rng.random() < 0.93 else "otro", "poblacion": pob,
@@ -209,11 +213,14 @@ def datos_demo(n=540, semilla=7):
         dxs = list(rng.choice(dx_comunes, size=rng.integers(1, 3), replace=False, p=pesos_dx))
         if gest == "si":
             dxs = ["embarazo"] + dxs[:1]
-        lab = " ".join(rng.choice(labs, size=rng.integers(1, 4), replace=False, p=p_lab)) if rng.random() < 0.64 else "no_realizo"
-        if gest == "si" and lab == "no_realizo":
+        lab = " ".join(rng.choice(labs, size=rng.integers(1, 4), replace=False, p=p_lab)) if rng.random() < 0.64 else np.nan
+        if gest == "si" and pd.isna(lab):
             lab = "vih sifilis"
         ekg = rng.choice(["normal", "anormal", "no_concluyente"], p=[0.8, 0.15, 0.05]) \
-            if edad >= 40 and rng.random() < 0.3 else "no_realizo"
+            if edad >= 40 and rng.random() < 0.3 else np.nan
+        rad = rng.choice(["ecografia", "rx"]) if rng.random() < 0.03 else np.nan
+        pocus_c = (rng.choice(["abdominal", "pelvico", "renal"]) if rng.random() < 0.06 else np.nan) if gest != "si" else np.nan
+        pdx = [k for k, v in (("laboratorio", lab), ("pocus", pocus_c), ("radiologia", rad), ("ekg", ekg)) if pd.notna(v)]
         med = " ".join(rng.choice(meds, size=rng.integers(1, 4), replace=False)) if rng.random() < 0.97 else "no_entrego"
         if mef:
             ssr = ["pf_asesoria"] + [s for s, p in (("pf_metodo", 0.10), ("citologia", 0.05), ("its", 0.05)) if rng.random() < p]
@@ -225,13 +232,20 @@ def datos_demo(n=540, semilla=7):
         alarma = ("si" if rng.random() < 0.1 else "no") if gest == "si" else np.nan
         remit = "si" if alarma == "si" or rng.random() < 0.12 else "no"
         n_esp = len(str(especialidad).split()) if esp else 1
-        n_lab = 0 if lab == "no_realizo" else len(lab.split())
+        n_lab = 0 if pd.isna(lab) else len(lab.split())
         n_ssr = 0 if ssr == "no_aplica" else len(ssr.split())
-        filas.append({**base, "tipo_registro": "atencion", "cargo": "medico", "id_modo": "doc",
+        esp1 = str(especialidad).split()[0] if esp else rng.choice(list(por_esp) or ["x"])
+        filas.append({**base, "tipo_registro": "atencion", "cargo": "interprete", "id_modo": "doc",
+                      "profesional": por_esp.get(esp1, rng.choice(list(por_esp.values()) or ["otro_profesional"])),
+                      "interprete": rng.choice(interpretes) if rng.random() < 0.9 else "sin_interprete",
                       "estaciones": "especialista" if esp else "medicina", "especialidad": especialidad,
                       "motivo_consulta": " ".join(rng.choice(motivos, size=rng.integers(1, 3), replace=False, p=p_mot)),
-                      "lab_pruebas": lab, "lab_alterado": np.nan if lab == "no_realizo" else ("si" if rng.random() < 0.12 else "no"),
-                      "ekg_resultado": ekg, "diagnostico": " ".join(dict.fromkeys(dxs)),
+                      "pruebas_dx": " ".join(pdx) or "no_realizo",
+                      "lab_pruebas": lab, "lab_alterado": np.nan if pd.isna(lab) else ("si" if rng.random() < 0.12 else "no"),
+                      "ekg_resultado": ekg, "rad_tipo": rad,
+                      "rad_resultado": rng.choice(["normal", "anormal"], p=[0.8, 0.2]) if pd.notna(rad) else np.nan,
+                      "pocus_tipo": pocus_c,
+                      "pocus_resultado": rng.choice(["normal", "anormal"], p=[0.8, 0.2]) if pd.notna(pocus_c) else np.nan, "diagnostico": " ".join(dict.fromkeys(dxs)),
                       "edad_gestacional": int(rng.integers(5, 39)) if gest == "si" else np.nan,
                       "signos_alarma": alarma, "orientacion_materna": ("si" if rng.random() < 0.9 else "no") if gest == "si" else np.nan,
                       "med_tipo": med, "ssr_serv": ssr,
@@ -241,15 +255,16 @@ def datos_demo(n=540, semilla=7):
                                                   "laboratorio", "urgencias"]) if remit == "si" else np.nan,
                       "ref_prioridad": rng.choice(["urgente", "prioritaria", "ordinaria"], p=[0.1, 0.4, 0.5]) if remit == "si" else np.nan,
                       "ref_proteccion": ("si" if rng.random() < 0.15 else "no") if remit == "si" else np.nan,
-                      "n_atenciones": n_esp + n_lab + (ekg != "no_realizo") + (med != "no_entrego") + n_ssr})
+                      "n_atenciones": n_esp + n_lab + pd.notna(ekg) + pd.notna(rad) + pd.notna(pocus_c) + (med != "no_entrego") + n_ssr})
         if filas[-1]["pqr"] == "si":
             filas[-1]["pqr_tipo"] = rng.choice(["felicitacion", "sugerencia", "queja", "peticion"], p=[0.5, 0.3, 0.15, 0.05])
         filas[-1]["ind_atenciones"] = filas[-1]["n_atenciones"]
         # --- POCUS
-        if gest == "si" or rng.random() < 0.12:
+        if gest == "si" or rng.random() < 0.06:
             tipo = "obst_confirmacion" if gest == "si" and rng.random() < 0.6 else (
                 "obst_control" if gest == "si" else rng.choice(["abdominal", "pelvico", "renal", "tejidos"]))
             filas.append({**base, "tipo_registro": "atencion", "cargo": "medico", "estaciones": "pocus", "pocus_tipo": tipo,
+                          "profesional": ecografista, "interprete": "sin_interprete",
                           "pocus_embarazo": "si" if tipo == "obst_confirmacion" else np.nan,
                           "pocus_resultado": rng.choice(["normal", "anormal", "no_concluyente"], p=[0.8, 0.15, 0.05]),
                           "remitido": "no", "n_atenciones": 1, "ind_atenciones": 1})
@@ -260,10 +275,11 @@ def datos_demo(n=540, semilla=7):
             essr = "no_aplica" if not mef or rng.random() < 0.5 else rng.choice(["pf_metodo", "condones", "asesoria_its"])
             n_e = len(proc.split()) + (0 if essr == "no_aplica" else 1)
             filas.append({**base, "tipo_registro": "atencion", "cargo": "enfermero", "estaciones": "enfermeria",
+                          "profesional": "otro_profesional", "interprete": "sin_interprete",
                           "enf_proc": proc, "enf_ssr": essr, "remitido": "no", "n_atenciones": n_e, "ind_atenciones": n_e})
         # --- Eventos de notificación obligatoria
         mapa = {"vih": "vih", "sifilis": "sifilis", "hepatitis_b": "hepb", "dengue": "dengue", "malaria": "malaria"}
-        eno = [mapa[x] for x in lab.split() if x in mapa]
+        eno = [mapa[x] for x in str(lab).split() if x in mapa]
         if eno:
             prob = {"vih": 0.01, "sifilis": 0.03, "hepb": 0.01, "dengue": 0.08, "malaria": 0.1}
             reg = {**base, "tipo_registro": "atencion", "cargo": "bacteriologo", "estaciones": "eno",
@@ -545,10 +561,10 @@ except requests.RequestException:
                "Could not connect to Kobo. Check the internet connection or server and press “Refresh now”."))
     st.stop()
 
-COLS = ["fecha_actividad", "municipio", "sede", "tipo_registro", "clave_paciente", "sexo", "edad", "grupo", "pcd",
+COLS = ["registrador", "profesional", "interprete", "fecha_actividad", "municipio", "sede", "tipo_registro", "clave_paciente", "sexo", "edad", "grupo", "pcd",
         "poblacion", "poblacion_principal", "etnia", "pais_origen", "afiliacion", "gestante", "lactante",
         "prioridad_atencion", "tipo_documento", "estaciones", "especialidad", "motivo_consulta", "diagnostico",
-        "lab_pruebas", "lab_alterado", "ekg_resultado", "med_tipo", "ssr_serv", "enf_proc", "enf_ssr", "pocus_tipo",
+        "pruebas_dx", "lab_pruebas", "lab_alterado", "rad_tipo", "rad_resultado", "ekg_resultado", "med_tipo", "ssr_serv", "enf_proc", "enf_ssr", "pocus_tipo",
         "pocus_embarazo", "pocus_resultado", "edad_gestacional", "signos_alarma", "orientacion_materna", "satisfaccion",
         "pqr", "pqr_tipo", "remitido", "ref_servicio", "ref_prioridad", "ref_proteccion", "eno_pruebas", "eno_notificado",
         "ind_atenciones", "odo_proc", "psi_atencion", "fis_atencion", "nut_clasificacion", "vac_n", "edu_temas"] + \
@@ -743,7 +759,8 @@ TIPOS = [
     ("med", L("Entrega de medicamentos", "Medication dispensing"), (A["med_tipo"].notna() & ~tiene(A, "med_tipo", "no_entrego")).astype(int)),
     ("ssr", L("Salud sexual y reproductiva (consulta)", "Sexual & reproductive health (consultation)"), n_items(A, "ssr_serv", NO)),
     ("enf", L("Enfermería y procedimientos", "Nursing and procedures"), n_items(A, "enf_proc") + n_items(A, "enf_ssr", NO)),
-    ("pocus", L("POCUS (ecografía)", "POCUS (ultrasound)"), tiene(A, "estaciones", "pocus").astype(int)),
+    ("pocus", L("Ecografía en el punto de atención (POCUS)", "Point-of-care ultrasound (POCUS)"), A["pocus_tipo"].notna().astype(int)),
+    ("rad", L("Radiología e imágenes", "Radiology and imaging"), n_items(A, "rad_tipo")),
     ("odo", L("Odontología", "Dentistry"), n_items(A, "odo_proc")),
     ("psi", L("Psicología y salud mental", "Psychology and mental health"), n_items(A, "psi_atencion")),
     ("nut", L("Nutrición", "Nutrition"), tiene(A, "estaciones", "nutricion").astype(int)),
@@ -775,7 +792,9 @@ n_pruebas = int(n_items(consulta, "lab_pruebas", NO).sum())
 lab_alt = int((consulta["lab_alterado"] == "si").sum())
 ekg_n = int((consulta["ekg_resultado"].notna() & ~consulta["ekg_resultado"].isin(NO)).sum())
 ekg_anormal = int((consulta["ekg_resultado"] == "anormal").sum())
-pocus_reg = A[tiene(A, "estaciones", "pocus")]
+pocus_reg = A[A["pocus_tipo"].notna()]
+rad_n = int(n_items(consulta, "rad_tipo").sum())
+con_pdx = int((n_items(consulta, "pruebas_dx", NO) > 0).sum())
 
 cal = A["satisfaccion"]
 cal_resp = int(cal.notna().sum())
@@ -999,10 +1018,11 @@ with c2:
 # ============================================================================
 # 6. MEDICAMENTOS Y AYUDAS DIAGNÓSTICAS
 # ============================================================================
-seccion(L("Medicamentos y ayudas diagnósticas", "Medications and diagnostics"))
-kpis([(con_med, L("Consultas con medicamentos", "Consultations with medications")), (pct(con_med, n_consultas), L("% de consultas", "% of consultations")),
-      (n_pruebas, L("Pruebas de laboratorio", "Lab tests")), (pct(con_lab, n_consultas), L("% consultas con pruebas", "% with lab tests")),
-      (ekg_n, L("Electrocardiogramas", "ECGs")), (len(pocus_reg), L("Estudios POCUS", "POCUS studies"))])
+seccion(L("Medicamentos y pruebas diagnósticas", "Medications and diagnostic tests"))
+kpis([(pct(con_med, n_consultas), L("Consultas con medicamentos", "Consultations with medications")),
+      (pct(con_pdx, n_consultas), L("% consultas con pruebas diagnósticas", "% with diagnostic tests")),
+      (n_pruebas, L("Pruebas de laboratorio", "Lab tests")), (len(pocus_reg), L("Ecografías POCUS", "POCUS scans")),
+      (rad_n, L("Estudios de radiología", "Radiology studies")), (ekg_n, L("Electrocardiogramas", "ECGs"))])
 c1, c2 = st.columns(2, gap="large")
 with c1:
     subtitulo(L("Medicamentos entregados (n.º de consultas)", "Medications dispensed (no. of consultations)"))
@@ -1012,6 +1032,9 @@ with c2:
     barras_html(conteo(A, "lab_pruebas", multiple=True, excluir=NO).sort_values("n", ascending=False), clase="teal")
     subtitulo(L("POCUS por tipo de estudio", "POCUS by type of study"))
     barras_html(conteo(A, "pocus_tipo", multiple=True).sort_values("n", ascending=False))
+    if rad_n:
+        subtitulo(L("Radiología e imágenes", "Radiology and imaging"))
+        barras_html(conteo(A, "rad_tipo", multiple=True).sort_values("n", ascending=False), clase="teal")
     nota(L(f"Pruebas con resultado alterado: {lab_alt}. Electrocardiogramas con hallazgo anormal: {ekg_anormal}.",
            f"Tests with abnormal results: {lab_alt}. ECGs with abnormal findings: {ekg_anormal}."))
 
@@ -1157,7 +1180,26 @@ for s, r in por_sede.iterrows():
 st.markdown(f"<div class='mg-bars'>{filas}</div>", unsafe_allow_html=True)
 
 # ============================================================================
-# 13. TABLA RESUMEN
+# 13. EQUIPO DE LA BRIGADA (sin nombres: los nombres son solo para control interno en Kobo)
+# ============================================================================
+seccion(L("Equipo de la brigada", "Brigade team"))
+Ap = A[A["profesional"].notna() & (A["profesional"] != "")]
+Ai = A[A["interprete"].notna() & (A["interprete"] != "")]
+con_int = Ai[Ai["interprete"] != "sin_interprete"]
+n_prof = Ap["profesional"].nunique()
+dias_prof = Ap.groupby("profesional")["fecha_actividad"].apply(lambda x: x.dt.date.nunique()).sum()
+pac_prof = Ap.groupby("profesional")["clave_paciente"].nunique().sum()
+kpis([(n_prof, L("Profesionales que atendieron", "Providers who saw patients")),
+      (f"{pac_prof / dias_prof:.0f}" if dias_prof else "—", L("Pacientes por profesional al día", "Patients per provider per day")),
+      (con_int["interprete"].nunique(), L("Intérpretes", "Interpreters")),
+      (pct(len(con_int), len(Ai)), L("Atenciones con intérprete", "Services with interpreter"))], primero=1)
+nota(L("Promedios del equipo, sin identificar a ninguna persona. El detalle por profesional e intérprete es de control "
+       "interno y se consulta en la base de Kobo.",
+       "Team averages, without identifying anyone. Detail by provider and interpreter is for internal control and is "
+       "available in the Kobo dataset."))
+
+# ============================================================================
+# 14. TABLA RESUMEN
 # ============================================================================
 seccion(L("Tabla resumen de indicadores clave", "Key indicators summary table"))
 ind = [
@@ -1169,6 +1211,7 @@ ind = [
     (L("% personas mayores (≥60)", "% older adults (≥60)"), mayores60, N, pct(mayores60, N)),
     (L("% con discapacidad", "% with disability"), con_disc, N, pct(con_disc, N)),
     (L("% consultas con medicamentos", "% consultations with medications"), con_med, n_consultas, pct(con_med, n_consultas)),
+    (L("% consultas con pruebas diagnósticas", "% consultations with diagnostic tests"), con_pdx, n_consultas, pct(con_pdx, n_consultas)),
     (L("% consultas con pruebas de laboratorio", "% consultations with lab tests"), con_lab, n_consultas, pct(con_lab, n_consultas)),
     (L("% mujeres en edad fértil con servicio de SSR", "% women of reproductive age with SRH service"), mef_ssr, len(mef), pct(mef_ssr, len(mef))),
     (L("% pacientes remitidos", "% patients referred"), remitidos_p, N, pct(remitidos_p, N)),

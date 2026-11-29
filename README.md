@@ -93,6 +93,15 @@ Lee los registros del formulario Kobo **«ENLAZA · Brigadas de salud, Servicios
 - **Desagregación OneGMS** = mujeres ≥18, niñas <18, hombres ≥18, niños <18, y categoría poblacional principal.
 - Las metas (27.458 personas, 50.672 atenciones, 4.377 remitidos, 1.922 PcD, 529 mujeres con SSR) están al inicio de `app.py`, en `METAS`, por si cambian.
 
+## Cambiar el equipo para una nueva brigada
+
+1. Abre `personal.csv` con Excel (o Google Sheets).
+2. Agrega las filas de las personas de la nueva brigada. En la columna `municipio` escribe el código del municipio (por ejemplo `uribia`, `puerto_asis`). No borres las 4 filas finales con `todos` (Otro profesional, No se requirió intérprete, Otro intérprete, Otra persona).
+3. Guarda como **CSV UTF-8** con el mismo nombre.
+4. En Kobo: Formulario → **Configuración → Medios** → borra el `personal.csv` anterior y sube el nuevo → **Redeploy**.
+
+`personal.csv` va **solo en Kobo**, nunca en GitHub: el tablero no muestra nombres del equipo.
+
 ## Si cambias el formulario en Kobo
 
 Reemplaza `formulario.xlsx` en GitHub por la nueva versión (Add file → Upload files, mismo nombre). Si solo cambias etiquetas no hace falta: con datos reales el tablero lee las etiquetas directamente de Kobo.
