@@ -216,8 +216,7 @@ def datos_demo(n=540, semilla=7):
             if edad >= 40 and rng.random() < 0.3 else "no_realizo"
         med = " ".join(rng.choice(meds, size=rng.integers(1, 4), replace=False)) if rng.random() < 0.97 else "no_entrego"
         if mef:
-            ssr = ["pf_asesoria"] + [s for s, p in (("prueba_embarazo", 0.18), ("t_vih", 0.15), ("t_sifilis", 0.15),
-                                                       ("pf_metodo", 0.10), ("citologia", 0.05)) if rng.random() < p]
+            ssr = ["pf_asesoria"] + [s for s, p in (("pf_metodo", 0.10), ("citologia", 0.05), ("its", 0.05)) if rng.random() < p]
             ssr = " ".join(ssr) if rng.random() < 0.92 else "no_aplica"
         elif edad >= 15 and rng.random() < 0.3:
             ssr = rng.choice(["pf_asesoria", "its"])
@@ -788,9 +787,12 @@ pqr_n = int((A["pqr"] == "si").sum())
 mef = P[(P["sexo"] == "f") & P["edad"].between(11, 55)]
 gestantes = int((P["gestante"] == "si").sum())
 lactantes = int((P["lactante"] == "si").sum())
-ssr_todo = pd.concat([A["ssr_serv"], A["enf_ssr"]]).dropna().astype(str).str.split().explode()
-ssr_todo = ssr_todo[~ssr_todo.isin(NO)]
-con_ssr = A.loc[(n_items(A, "ssr_serv", NO) + n_items(A, "enf_ssr", NO)) > 0, "clave_paciente"]
+# Servicios de SSR = consulta + enfermería + tamizajes de laboratorio (VIH, sífilis, hepatitis B, embarazo)
+LAB_SSR = {"vih": "lab_vih", "sifilis": "lab_sifilis", "hepatitis_b": "lab_hepb", "embarazo": "lab_embarazo"}
+lab_ssr = A["lab_pruebas"].fillna("").astype(str).str.split().map(lambda x: " ".join(LAB_SSR[i] for i in x if i in LAB_SSR))
+ssr_todo = pd.concat([A["ssr_serv"], A["enf_ssr"], lab_ssr]).dropna().astype(str).str.split().explode()
+ssr_todo = ssr_todo[~ssr_todo.isin(NO) & (ssr_todo != "")]
+con_ssr = A.loc[(n_items(A, "ssr_serv", NO) + n_items(A, "enf_ssr", NO) + lab_ssr.str.split().map(len)) > 0, "clave_paciente"]
 mujeres_ssr = int(P[(P["sexo"] == "f") & P["clave_paciente"].isin(con_ssr)].shape[0])
 mef_ssr = int(mef["clave_paciente"].isin(con_ssr).sum())
 pf = A.loc[tiene(A, "ssr_serv", "pf_asesoria") | tiene(A, "enf_ssr", "pf_asesoria"), "clave_paciente"].nunique()
@@ -981,7 +983,7 @@ with c1:
 with c2:
     if total_dx:
         resp = n_dx(["viral_resp", "bact_resp"])
-        gi = n_dx(["parasitosis", "gastritis", "viral_gastro", "hpylori", "eda"])
+        gi = n_dx(["parasitosis", "gastritis", "hpylori", "eda"])
         ncd = n_dx(["hipertension", "diabetes", "dislipidemia", "epoc", "erc"])
         vect = n_dx(["dengue", "malaria", "leishmaniasis"])
         mental = n_dx(["depresion", "ansiedad", "tept", "consumo_spa"])
@@ -1027,11 +1029,14 @@ kpis([(len(mef), L("Mujeres en edad fértil", "Women of reproductive age")), (pc
 c1, c2 = st.columns([1.1, 1], gap="large")
 with c1:
     subtitulo(L("Servicios de salud sexual y reproductiva", "Sexual & reproductive health services"))
-    et_ssr = {**ET.get("enf_ssr", {}), **ET.get("ssr_serv", {})}
+    et_ssr = {**ET.get("enf_ssr", {}), **ET.get("ssr_serv", {}),
+              "lab_vih": L("Tamizaje de VIH", "HIV screening"), "lab_sifilis": L("Tamizaje de sífilis", "Syphilis screening"),
+              "lab_hepb": L("Tamizaje de hepatitis B", "Hepatitis B screening"), "lab_embarazo": L("Prueba de embarazo", "Pregnancy test")}
     vc = ssr_todo.value_counts()
     barras_html(pd.DataFrame({"categoria": [et_ssr.get(c, c) for c in vc.index], "n": vc.values}), clase="teal")
-    nota(L("Incluye los servicios registrados en la consulta médica y por enfermería.",
-           "Includes services recorded in medical consultations and by nursing."))
+    nota(L("Incluye los servicios registrados en la consulta médica, por enfermería y los tamizajes de laboratorio "
+           "(VIH, sífilis, hepatitis B y embarazo).",
+           "Includes services recorded in medical consultations, by nursing, and lab screening (HIV, syphilis, hepatitis B, pregnancy)."))
 with c2:
     subtitulo(L("Indicadores de salud materna", "Maternal health indicators"))
     tabla([L("Indicador", "Indicator"), L("Valor", "Value"), L("Estado", "Status")], [
