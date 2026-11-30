@@ -770,10 +770,12 @@ TIPOS = [
 atenciones_df = pd.DataFrame({"categoria": [t for _, t, _ in TIPOS], "n": [int(np.sum(v)) for _, _, v in TIPOS]})
 atenciones_df = atenciones_df[atenciones_df["n"] > 0].sort_values("n", ascending=False)
 total_atenciones = int(atenciones_df["n"].sum())
-prom_atenciones = total_atenciones / N if N else 0
 # Atenciones por paciente
 A["_aten"] = sum(np.asarray(v) for k, _, v in TIPOS if k != "triaje")
 por_paciente = (A.groupby("clave_paciente")["_aten"].sum().reindex(P["clave_paciente"]).fillna(0) + 1).astype(int)
+# Promedio por paciente: solo pacientes con registro básico (los registros clínicos sin registro básico se ven en
+# «Control de calidad»; sí suman al total de atenciones porque son servicios prestados)
+prom_atenciones = float(por_paciente.mean()) if N else 0
 
 remitidos_p = A.loc[A["remitido"] == "si", "clave_paciente"].nunique()
 remisiones = int((A["remitido"] == "si").sum())
@@ -1204,7 +1206,7 @@ seccion(L("Tabla resumen de indicadores clave", "Key indicators summary table"))
 ind = [
     (L("Pacientes atendidos", "Patients seen"), N, "—", miles(N)),
     (L("Total de atenciones en salud", "Total health services"), total_atenciones, "—", miles(total_atenciones)),
-    (L("Atenciones por paciente (promedio)", "Services per patient (average)"), total_atenciones, N, f"{prom_atenciones:.1f}"),
+    (L("Atenciones por paciente (promedio)", "Services per patient (average)"), int(por_paciente.sum()), N, f"{prom_atenciones:.1f}"),
     (L("% mujeres", "% women"), mujeres, N, pct(mujeres, N)),
     (L("% menores de 18 años", "% under 18"), menores18, N, pct(menores18, N)),
     (L("% personas mayores (≥60)", "% older adults (≥60)"), mayores60, N, pct(mayores60, N)),
