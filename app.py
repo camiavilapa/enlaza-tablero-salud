@@ -984,6 +984,83 @@ if n_dias > 1:
               [(L("Pacientes", "Patients"), pac_d.tolist()), (L("Atenciones", "Services"), at_d.tolist())], [TEAL, NAVY])
 
 # ============================================================================
+# 4b. ATENCIONES POR SERVICIO PRESTADO (cada estación con su desglose)
+# ============================================================================
+seccion(L("Atenciones por servicio prestado", "Services delivered by station"))
+
+
+def _detalle(d, var, excluir=NO, k=6):
+    c = conteo(d, var, multiple=True, excluir=excluir).sort_values("n", ascending=False).head(k)
+    return " · ".join(f"{a} {int(b)}" for a, b in c.values)
+
+
+_es_med = tiene(A, "estaciones", "medicina")
+_es_esp = tiene(A, "estaciones", "especialista")
+_extras = lambda d: (n_items(d, "lab_pruebas", NO) + (d["ekg_resultado"].notna() & ~d["ekg_resultado"].isin(NO)).astype(int)
+                     + (d["med_tipo"].notna() & ~tiene(d, "med_tipo", "no_entrego")).astype(int)
+                     + n_items(d, "ssr_serv", NO) + n_items(d, "rad_tipo"))
+
+
+def _consulta(d, n_cons):
+    partes = [(L("Consultas", "Consultations"), n_cons),
+              (L("Pruebas de laboratorio", "Lab tests"), int(n_items(d, "lab_pruebas", NO).sum())),
+              (L("Entrega de medicamentos", "Medication dispensing"), int((d["med_tipo"].notna() & ~tiene(d, "med_tipo", "no_entrego")).sum())),
+              (L("Servicios de SSR", "SRH services"), int(n_items(d, "ssr_serv", NO).sum())),
+              (L("Ecografías (radiología)", "Ultrasounds (radiology)"), int(n_items(d, "rad_tipo").sum())),
+              (L("Electrocardiogramas", "ECGs"), int((d["ekg_resultado"].notna() & ~d["ekg_resultado"].isin(NO)).sum()))]
+    return " · ".join(f"{a} {b}" for a, b in partes if b)
+
+
+_filas_srv = []
+
+
+def _srv(nombre, d, atenciones, detalle):
+    if len(d):
+        _filas_srv.append([nombre, len(d), d["clave_paciente"].nunique(), int(atenciones), detalle])
+
+
+_srv(L("Admisión – valoración clínica inicial (triaje)", "Admission – initial clinical assessment (triage)"), P, N,
+     L("Prioridad: ", "Priority: ") + " · ".join(f"{a.split(' – ')[0]} {int(b)}" for a, b in
+                                                conteo(P, "prioridad_atencion", orden=["alta", "media", "baja"]).values))
+_dm = A[_es_med & ~_es_esp]
+_srv(L("Medicina general", "General medicine"), A[_es_med], int(_es_med.sum()) + int(_extras(_dm).sum()), _consulta(A[_es_med], int(_es_med.sum())))
+_de = A[_es_esp]
+_n_esp = int(n_items(_de, "especialidad").clip(lower=1).sum())
+_srv(L("Medicina especializada", "Specialized medicine"), _de, _n_esp + int(_extras(_de).sum()),
+     _consulta(_de, _n_esp) + " | " + _detalle(_de, "especialidad", k=11))
+for _cod, _nom, _var, _aten in [
+    ("enfermeria", L("Enfermería y procedimientos", "Nursing and procedures"), "enf_proc",
+     lambda d: n_items(d, "enf_proc") + n_items(d, "enf_ssr", NO)),
+    ("pocus", L("Ecografía en el punto de atención (POCUS)", "Point-of-care ultrasound (POCUS)"), "pocus_tipo",
+     lambda d: d["pocus_tipo"].notna().astype(int)),
+    ("psicologia", L("Psicología y salud mental", "Psychology and mental health"), "psi_atencion",
+     lambda d: n_items(d, "psi_atencion")),
+    ("educacion", L("Educación y consejería en salud", "Health education and counseling"), "edu_temas",
+     lambda d: pd.Series(1, index=d.index)),
+    ("nutricion", L("Nutrición", "Nutrition"), "nut_clasificacion", lambda d: pd.Series(1, index=d.index)),
+    ("fisioterapia", L("Fisioterapia y rehabilitación", "Physiotherapy and rehabilitation"), "fis_atencion",
+     lambda d: n_items(d, "fis_atencion")),
+    ("odontologia", L("Odontología e higiene oral", "Dentistry and oral hygiene"), "odo_proc", lambda d: n_items(d, "odo_proc")),
+    ("vacunacion", L("Vacunación", "Vaccination"), None, lambda d: d["vac_n"].fillna(0)),
+    ("eno", L("Pruebas de notificación obligatoria (SIVIGILA)", "Notifiable disease tests (SIVIGILA)"), "eno_pruebas",
+     lambda d: pd.Series(0, index=d.index)),
+]:
+    _d = A[tiene(A, "estaciones", _cod)]
+    _det = _detalle(_d, _var) if _var else ""
+    if _cod == "educacion" and _det:
+        _det = L("Temas: ", "Topics: ") + _det
+    if _cod == "eno":
+        _det = (_det + " · " if _det else "") + L("ya contadas en la consulta", "already counted in the consultation")
+    _srv(_nom, _d, _aten(_d).sum(), _det)
+_filas_srv.sort(key=lambda r: -r[3])
+tabla([L("Servicio", "Service"), L("Registros", "Records"), L("Pacientes", "Patients"), L("Atenciones", "Services"),
+       L("Desglose", "Breakdown")], [[a, miles(b), miles(c), miles(d), e] for a, b, c, d, e in _filas_srv])
+nota(L("Registros = formularios enviados por cada estación · Pacientes = personas distintas atendidas en esa estación · "
+       "Atenciones = servicios prestados según la regla de conteo del formulario. Un registro con dos estaciones aparece en ambas.",
+       "Records = forms submitted by each station · Patients = distinct people seen at that station · "
+       "Services = services delivered per the form's counting rule. A record with two stations appears in both."))
+
+# ============================================================================
 # 5. ATENCIÓN CLÍNICA
 # ============================================================================
 seccion(L("Atención clínica", "Clinical care"))
